@@ -292,11 +292,11 @@ def _move_legacy_to_backup(legacy_dir, manager_files_path):
 
 # The settings that are carried over from config.ini of the legacy path. That file could be written
 # through ComfyUI's /userdata, so a setting that permits an install or changes where Manager
-# fetches from, and one that is not known here, is left behind.
+# fetches from, and one that is not known here, is left behind. login_session can only add a check.
 MIGRATED_SETTINGS = {
     'security_level', 'network_mode', 'db_mode', 'preview_method', 'share_option', 'component_policy',
     'update_policy', 'use_uv', 'file_logging', 'always_lazy_install', 'default_cache_as_channel_url',
-    'model_download_by_agent', 'downgrade_blacklist', 'windows_selector_event_loop_policy',
+    'model_download_by_agent', 'downgrade_blacklist', 'windows_selector_event_loop_policy', 'login_session',
 }
 
 VALUES_WRITTEN_BY_DEFAULT = {'false', '', 'https://raw.githubusercontent.com/ltdrdata/comfyui-manager/main'}

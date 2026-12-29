@@ -1,6 +1,5 @@
-import { api } from "../../scripts/api.js"
 import { ComfyDialog, $el } from "../../scripts/ui.js";
-import { manager_instance, show_message, handle403Response, failureReason, loadCss, sanitizeHTML } from  "./common.js";
+import { manager_instance, managerFetch, show_message, handle403Response, failureReason, loadCss, sanitizeHTML } from  "./common.js";
 import { buildGuiFrame } from "./comfyui-gui-builder.js";
 
 loadCss("./snapshot.css");
@@ -9,7 +8,7 @@ async function restore_snapshot(target) {
 	if(SnapshotManager.instance) {
 		SnapshotManager.instance.startAction();
 		try {
-			const response = await api.fetchApi('/snapshot/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: target }), cache: "no-store" });
+			const response = await managerFetch('/snapshot/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: target }), cache: "no-store" }, "Snapshot Manager");
 
 			if(response.status == 403) {
 				await handle403Response(response);
@@ -39,7 +38,7 @@ async function remove_snapshot(target) {
 		SnapshotManager.instance.startAction();
 		let removed = false;
 		try {
-			const response = await api.fetchApi('/snapshot/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: target }), cache: "no-store" });
+			const response = await managerFetch('/snapshot/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: target }), cache: "no-store" }, "Snapshot Manager");
 
 			if(response.status == 403) {
 				await handle403Response(response);
@@ -71,7 +70,7 @@ async function save_current_snapshot() {
 	SnapshotManager.instance.startAction();
 	let reason = null;
 	try {
-		const response = await api.fetchApi('/snapshot/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: "no-store" });
+		const response = await managerFetch('/snapshot/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: "no-store" }, "Snapshot Manager");
 		if(!response.ok) {
 			reason = await failureReason(response);
 		}
@@ -99,7 +98,7 @@ async function save_current_snapshot() {
 // The snapshots that the server lists, or the reason why the list cannot be read.
 async function getSnapshotList() {
 	try {
-		const response = await api.fetchApi(`/snapshot/getlist`);
+		const response = await managerFetch(`/snapshot/getlist`, {}, "Snapshot Manager");
 		if(!response.ok) {
 			return { reason: await failureReason(response) };
 		}

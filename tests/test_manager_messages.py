@@ -262,6 +262,7 @@ SAVE_COMPONENT = """
     builder.show();
     builder.save_button.click();
 """ % json.dumps(COMPONENT)
+CANCEL_LOGIN = "await until(() => document.querySelector('.cm-login-field')); button('Cancel').click();"
 PASTE_COMPONENTS = """
     await mod('components-manager.js');
     const data = new DataTransfer();
@@ -427,6 +428,11 @@ MESSAGES = [
             "Save of the component builder, and no answer comes", SAVE_COMPONENT, "error", NO_CONNECTION,
             ("ComfyUI does not answer, so this cannot be done now.", "Check that ComfyUI is running, then try again.", "Failed to fetch"),
             answers={"/manager/component/save": {"fails": True}}),
+    Message("component-save-without-login", ("common.js", '{ kind: "warning", title: "Not logged in"'),
+            "Save of the component builder, the login refuses it, and its dialog is closed", SAVE_COMPONENT + CANCEL_LOGIN, "warning", "Not logged in",
+            ("This browser is not logged in to the Manager.",),
+            answers={"/manager/component/save": {"status": 401, "json": {"error": "login_required"}},
+                     "/manager/auth/status": {"json": {"session_required": True, "logged_in": False, "protected": True, "https": True, "password_set": True}}}),
     Message("component-save-failed", ("components-manager.js", '{ kind: "error", title: "Component not saved"'),
             "Save of the component builder, and the server fails", SAVE_COMPONENT, "error", "Component not saved", ("pack::Pack Node", "HTTP 500"),
             answers={"/manager/component/save": {"status": 500}}),

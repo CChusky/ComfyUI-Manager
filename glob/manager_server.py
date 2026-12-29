@@ -25,6 +25,7 @@ import asyncio
 import queue
 
 import manager_downloader
+import manager_login_routes
 import manager_migration
 
 
@@ -361,6 +362,10 @@ def _reject_non_json_content_type(request):
             text='Invalid Content-Type for this endpoint. Use application/json.',
         )
     return None
+
+
+# Before the first route of the Manager: when the login is on, none of them is ever there without its check.
+manager_login_routes.start()
 
 
 def get_model_dir(data, show_log=False):

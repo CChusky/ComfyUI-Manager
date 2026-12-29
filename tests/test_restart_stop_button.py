@@ -33,7 +33,7 @@ def click(steps, rewrite):
         globalThis.window = {};
         const calls = [];
         const rebootAPI = () => { calls.push('restart'); return true; };
-        const api = {fetchApi: (url) => { calls.push(url); }};
+        const managerFetch = (url) => { calls.push(url); };
         const infoToast = (title, message) => { calls.push('toast: ' + message); };
         %s
         update_comfyui_button = new RewritingButton('Update ComfyUI');

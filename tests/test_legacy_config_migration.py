@@ -12,7 +12,7 @@ PREFERENCES = {
     "share_option": "none", "component_policy": "mine", "update_policy": "nightly-comfyui", "use_uv": "True",
     "file_logging": "False", "always_lazy_install": "True", "default_cache_as_channel_url": "True",
     "model_download_by_agent": "True", "downgrade_blacklist": "diffusers, kornia",
-    "windows_selector_event_loop_policy": "True",
+    "windows_selector_event_loop_policy": "True", "login_session": "always",
 }
 LEFT_BEHIND = ["allow_git_url_install", "allow_pip_install", "allow_flagged_nodepack_install",
                "channel_url", "http_channel_enabled", "bypass_ssl", "git_exe"]
@@ -55,6 +55,13 @@ def test_a_setting_that_permits_an_install_or_changes_the_source_is_left_behind(
     assert migrated(migration, section({**PREFERENCES, key: value})) == PREFERENCES
     assert key in capsys.readouterr().out
     assert [level for _, level in migration.startup_notices] == ["warning"]
+
+
+def test_a_reset_token_that_every_browser_could_read_is_left_behind_and_not_shown(migration, capsys):
+    assert migrated(migration, section({**PREFERENCES, "login_reset_token": "a-token-of-mine"})) == PREFERENCES
+
+    printed = capsys.readouterr().out
+    assert "login_reset_token" in printed and "a-token-of-mine" not in printed
 
 
 AS_WRITTEN = {

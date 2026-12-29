@@ -2,9 +2,9 @@ import { app } from "../../scripts/app.js";
 import { $el } from "../../scripts/ui.js";
 import {
 	manager_instance, rebootAPI,
-	fetchData, md5, icons, show_message, customAlert, infoToast, showTerminal,
+	fetchData, managerFetch, md5, icons, show_message, customAlert, infoToast, showTerminal,
 	storeColumnWidth, restoreColumnWidth, loadCss, formatSize, sizeToBytes,
-	sanitizeHTML, textOfHTML, safeHref, getDialogTheme, failureOf, outcomeKind, NO_CONNECTION, show_no_connection
+	sanitizeHTML, textOfHTML, safeHref, getDialogTheme, failureOf, outcomeKind, noAnswerReason, show_no_connection
 } from  "./common.js";
 import { api } from "../../scripts/api.js";
 
@@ -176,7 +176,7 @@ export class ModelManager {
 
 			".cmm-manager-stop": {
 				click: () => {
-					api.fetchApi('/manager/queue/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+					managerFetch('/manager/queue/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' } }, "Stop");
 					infoToast('Cancel', 'Remaining tasks will stop after completing the current task.');
 				}
 			},
@@ -437,7 +437,7 @@ export class ModelManager {
 		let install;
 
 		try {
-			let stats = await api.fetchApi('/manager/queue/status');
+			let stats = await managerFetch('/manager/queue/status', {}, "Install");
 
 			stats = await stats.json();
 			if(stats.is_processing) {
@@ -452,7 +452,7 @@ export class ModelManager {
 			let errorMsg = "";
 			let failure;
 
-			await api.fetchApi('/manager/queue/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+			await managerFetch('/manager/queue/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' } }, "Install");
 
 			// The queue reports to every page, and it can report a row of this
 			// install while the requests for the others are still sent. So each
@@ -478,11 +478,11 @@ export class ModelManager {
 				const data = item.originalData;
 				data.ui_id = item.hash;
 
-				const res = await api.fetchApi(`/manager/queue/install_model`, {
+				const res = await managerFetch(`/manager/queue/install_model`, {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
 					body: JSON.stringify(data)
-				});
+				}, "Install");
 
 				if (res.status != 200) {
 					const { kind, reason } = await failureOf(res);
@@ -509,7 +509,7 @@ export class ModelManager {
 				}
 			}
 			else {
-				await api.fetchApi('/manager/queue/start', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+				await managerFetch('/manager/queue/start', { method: 'POST', headers: { 'Content-Type': 'application/json' } }, "Install");
 				// The queue can end before this request is answered.
 				if(this.installs.includes(install)) {
 					this.showStop();
@@ -518,7 +518,7 @@ export class ModelManager {
 			}
 		}
 		catch(exception) {
-			this.showError(NO_CONNECTION);
+			this.showError(noAnswerReason(exception));
 			show_no_connection(exception);
 			this.element.querySelectorAll(".cmm-btn-loading").forEach(button => button.classList.remove("cmm-btn-loading"));
 
@@ -726,7 +726,7 @@ export class ModelManager {
 
 		const mode = manager_instance.datasrc_combo.value;
 
-		const res = await fetchData(`/externalmodel/getlist?mode=${mode}`);
+		const res = await fetchData(`/externalmodel/getlist?mode=${mode}`, {}, "Model Manager");
 		if (res.error) {
 			this.showError("Failed to get external model list.");
 			this.hideLoading();

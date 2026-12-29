@@ -45,6 +45,9 @@ class WorkflowMetadataExtension {
   async init() {
     this.installedNodes = await this.getInstalledNodes();
     this.comfyCoreVersion = (await api.getSystemStats()).system.comfyui_version;
+    api.addEventListener("cm-logged-in", async () => {
+      this.installedNodes = await this.getInstalledNodes();
+    });
   }
 
   /**
