@@ -12,6 +12,7 @@ from comfy.cli_args import args
 # whether to invoke POST state-mutation endpoints. Manager versions prior to
 # 4.2.1 do not set this flag — clients should treat its absence as
 # 'incompatible with POST-only state-mutation endpoints'.
+_mgr_flags = {}
 try:
     from comfy_api import feature_flags as _core_feature_flags
     _mgr_flags = (
@@ -26,12 +27,17 @@ except ImportError:
     pass
 
 
+login_gate = None
+
+
 def prestartup():
     from . import prestartup_script  # noqa: F401
     logging.info('[PRE] ComfyUI-Manager')
 
 
 def start():
+    global login_gate
+
     logging.info('[START] ComfyUI-Manager')
     from .common import cm_global     # noqa: F401
 
@@ -63,6 +69,11 @@ def start():
 
         if core is not None:
             manager_security.is_personal_cloud_mode = core.get_config()['network_mode'].lower() == 'personal_cloud'
+
+        from .common import manager_login_routes
+        login_gate = manager_login_routes.start()
+        if login_gate is not None:
+            _mgr_flags['requires_login'] = True
 
 
 def should_be_disabled(fullpath:str) -> bool:
@@ -125,7 +136,9 @@ def create_middleware():
             logging.warning(f"[Manager] Banning request from {client_ip}: {request.path}")
             response = web.Response(text="[Manager] This request is banned.", status=403)
         else:
-            response: web.Response = await handler(request)
+            response: web.Response = login_gate and login_gate(request)
+            if response is None:
+                response = await handler(request)
 
         return response
 

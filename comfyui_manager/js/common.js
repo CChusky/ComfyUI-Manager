@@ -2,7 +2,10 @@ import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { $el, ComfyDialog } from "../../scripts/ui.js";
 import { getBestPosition, getPositionStyle, getRect } from './popover-helper.js';
-import { buildGuiFrame } from "./comfyui-gui-builder.js";
+import { buildMessageFrame, messageDetail, messageHint, trapFocus } from "./comfyui-gui-builder.js";
+import { LoginClient } from "./login-client.js";
+import { LoginDialog, NO_ANSWER } from "./login-dialog.js";
+export { copyText } from "./comfyui-gui-builder.js";
 export { loadCss } from "./css-loader.js";
 
 
@@ -97,14 +100,6 @@ function internalCustomConfirm(message, confirmMessage, cancelMessage) {
 	});
 }
 
-const MESSAGE_ICONS = {
-	error: "mdi-alert-circle-outline",
-	warning: "mdi-alert-outline",
-	done: "mdi-check-circle-outline",
-	info: "mdi-information-outline",
-	progress: "mdi-loading",
-};
-
 let close_message = () => {};
 
 // With `confirm`, the message is a question: its buttons are Cancel and one named by `confirm`, and it
@@ -134,22 +129,10 @@ export function show_message({ title, kind = "info", text, lists = [], detail, h
 		]));
 	}
 	if(detail) {
-		const lines = detail.trimEnd().split("\n");
-		const icon = $el("i.mdi.mdi-content-copy", { ariaHidden: "true" });
-		const copy = $el("button.cm-ui-button.cm-message-copy", { type: "button", title: "Copy", ariaLabel: "Copy" }, [icon]);
-		copy.onclick = async () => {
-			if(await copyText(detail)) {
-				icon.className = "mdi mdi-check";
-				setTimeout(() => icon.className = "mdi mdi-content-copy", 1500);
-			}
-		};
-		const block = $el("div.cm-message-from-end", [$el("pre", { textContent: lines.join("\n") })]);
-		body.push($el("div.cm-message-detail", lines.length > 1
-			? [$el("div.cm-message-detail-head", [$el("div.cm-message-last-line", { textContent: lines.at(-1).trim() }), copy]), block]
-			: [$el("div.cm-message-detail-line", [block, copy])]));
+		body.push(messageDetail(detail));
 	}
 	if(hint) {
-		body.push($el("p.cm-message-hint", [$el("i.mdi.mdi-information-outline", { ariaHidden: "true" }), $el("span", { textContent: hint })]));
+		body.push(messageHint(hint));
 	}
 
 	let answer = () => {};
@@ -192,35 +175,9 @@ export function show_message({ title, kind = "info", text, lists = [], detail, h
 		footer.push($el(kind == "progress" ? "button.cm-ui-button.cm-message-secondary" : "button.cm-ui-button.cm-message-primary", { type: "button", textContent: "Close", onclick: close }));
 	}
 
-	const frame = buildGuiFrame(
-		"cm-message-dialog",
-		title,
-		`i.mdi.${MESSAGE_ICONS[kind]}.cm-message-icon`,
-		[body.length ? $el("div.cm-message-body", body) : "", $el("div.cm-message-footer", footer)],
-		{ close }
-	);
-	frame.style.zIndex = 1100;
-	frame.firstChild.classList.add(`cm-message-${kind}`);
-	if(detail?.trimEnd().includes("\n")) {
-		frame.firstChild.classList.add("cm-message-wide");
-	}
+	const frame = buildMessageFrame({ title, kind, body, footer, wide: detail?.trimEnd().includes("\n"), close });
 	if(confirm) {
-		const box = frame.firstChild;
-		// A click on the text of the question leaves the focus in the question.
-		box.tabIndex = -1;
-		frame.addEventListener("keydown", (event) => {
-			if(event.key == "Escape") {
-				close();
-			}
-			else if(event.key == "Tab") {
-				const buttons = [...box.querySelectorAll("button")];
-				const [last, next] = event.shiftKey ? [buttons[0], buttons.at(-1)] : [buttons.at(-1), buttons[0]];
-				if(document.activeElement == last || event.shiftKey && document.activeElement == box) {
-					event.preventDefault();
-					next.focus();
-				}
-			}
-		});
+		trapFocus(frame, close);
 		footer[0].focus();
 	}
 	return answered;
@@ -230,7 +187,66 @@ export const NO_CONNECTION = "No connection to ComfyUI";
 
 // For a request of a click that got no answer: ComfyUI is stopped, or this page cannot reach it.
 export function show_no_connection(exception) {
-	show_message({ kind: "error", title: NO_CONNECTION, text: "ComfyUI does not answer, so this cannot be done now.", hint: "Check that ComfyUI is running, then try again.", detail: exception.message });
+	show_message({ kind: "error", title: NO_CONNECTION, text: NO_ANSWER, hint: "Check that ComfyUI is running, then try again.", detail: exception.message });
+}
+
+const login = new LoginDialog(new LoginClient((path, options) => api.fetchApi(`/v2/manager/auth/${path}`, options)));
+let logging_in;
+let was_logged_in = false;
+
+export function isLoginOn() {
+	return api.getServerFeature?.("extension.manager.requires_login") === true;
+}
+
+export function canLogOut() {
+	return isLoginOn() && login.status.session_required;
+}
+
+export async function ensureLogin(action) {
+	if(!isLoginOn()) {
+		return true;
+	}
+	const lead = action && was_logged_in ? `The session has ended. Log in again to go on: ${action}` : "";
+	logging_in ??= login.ask(lead)
+		.then((logged_in) => {
+			if(logged_in && !was_logged_in) {
+				was_logged_in = true;
+				api.dispatchEvent(new CustomEvent("cm-logged-in"));
+			}
+			return logged_in;
+		})
+		.catch((exception) => {
+			show_no_connection(exception);
+			return false;
+		})
+		.finally(() => logging_in = undefined);
+	return logging_in;
+}
+
+export async function logOut() {
+	try {
+		await login.client.logOut();
+		was_logged_in = false;
+	}
+	catch(exception) {
+		show_no_connection(exception);
+	}
+}
+
+async function isRefusedByLogin(res) {
+	return isLoginOn() && [401, 403].includes(res.status)
+		&& ["login_required", "login_requires_https", "login_session_invalid"].includes((await res.clone().json().catch(() => null))?.error);
+}
+
+export async function managerFetch(route, options, action) {
+	const res = await api.fetchApi(route, options);
+	if(!await isRefusedByLogin(res)) {
+		return res;
+	}
+	if(await ensureLogin(action)) {
+		return api.fetchApi(route, options);
+	}
+	return new Response("This browser is not logged in to the Manager.", { status: 401 });
 }
 
 const REFUSED_BY = {
@@ -364,7 +380,7 @@ export function rebootAPI() {
 	customConfirm("Are you sure you'd like to reboot the server?").then(async (isConfirmed) => {
 		if (isConfirmed) {
 			try {
-				const response = await api.fetchApi("/v2/manager/reboot", { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+				const response = await managerFetch("/v2/manager/reboot", { method: 'POST', headers: { 'Content-Type': 'application/json' } }, "Restart");
 				if (response.status == 403) {
 					await handle403Response(response);
 				}
@@ -409,11 +425,11 @@ export async function install_pip(packages) {
 
 	let res;
 	try {
-		res = await api.fetchApi("/v2/customnode/install/pip", {
+		res = await managerFetch("/v2/customnode/install/pip", {
 			method: "POST",
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ packages: packages }),
-		});
+		}, "Install PIP packages");
 	}
 	catch(exception) {
 		show_no_connection(exception);
@@ -447,11 +463,11 @@ export async function install_via_git_url(url) {
 
 	let res;
 	try {
-		res = await api.fetchApi("/v2/customnode/install/git_url", {
+		res = await managerFetch("/v2/customnode/install/git_url", {
 			method: "POST",
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ url: url }),
-		});
+		}, "Install via Git URL");
 	}
 	catch(exception) {
 		show_no_connection(exception);
@@ -600,9 +616,9 @@ export const leven = (first, second) => {
 	return result;
 }
 
-export async function fetchData(route, options) {
+export async function fetchData(route, options, action) {
 	let err;
-	const res = await api.fetchApi(route, options).catch(e => {
+	const res = await (action ? managerFetch(route, options, action) : api.fetchApi(route, options)).catch(e => {
 		err = e;
 	});
 
@@ -811,15 +827,6 @@ export function getDialogTheme(app) {
 
 export function textOfHTML(html) {
 	return new DOMParser().parseFromString(html, "text/html").body.textContent;
-}
-
-export async function copyText(text) {
-	try {
-		await navigator.clipboard.writeText(text);
-		return true;
-	} catch {
-		return false;
-	}
 }
 
 function renderPopover($elem, target, options = {}) {
